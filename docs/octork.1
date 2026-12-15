@@ -72,6 +72,10 @@ only performs read requests and cannot establish write permission.
 overrides the repeat and uncertain-result guards for a new live dispatch.
 It cannot override an active dispatch lock.
 .TP
+.BI "acknowledge " NAME
+After checking the Actions history, clear an uncertain outcome without
+sending another request. The short duplicate guard still applies.
+.TP
 .BI "status " NAME
 Show the last real submission and, when a run ID is available, query GitHub
 for the current workflow state and conclusion.

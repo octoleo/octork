@@ -59,8 +59,8 @@ as_user /usr/bin/octoserat --version
 as_user /usr/bin/octork --version
 printf '%s\n' "$credential" | as_user /usr/bin/octork tokens add ci --stdin
 unset credential
-as_user /usr/bin/octork add demo --owner trueChristian --repo daily-scripture \
-    --workflow test.yml --ref master --token ci
+as_user /usr/bin/octork add demo --owner octoleo --repo octoserat \
+    --workflow tests.yml --ref master --token ci
 as_user /usr/bin/octork run demo --dry-run
 
 # Capture the actual service's stdout in this account only. No changes to

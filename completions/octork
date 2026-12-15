@@ -5,7 +5,7 @@ _octork_complete() {
     local root=${XDG_CONFIG_HOME:-$HOME/.config}/octork
     COMPREPLY=()
     if (( COMP_CWORD == 1 )); then
-        candidates='add edit list show remove status octoserat check run tokens --help --version'
+        candidates='add edit list show remove acknowledge status octoserat check run tokens --help --version'
     elif [[ $cmd == tokens && $COMP_CWORD == 2 ]]; then
         candidates='list add test replace remove'
     elif [[ $prev == --token || ( $cmd == tokens && $COMP_CWORD == 3 && ${COMP_WORDS[2]} != add ) ]]; then
@@ -14,7 +14,7 @@ _octork_complete() {
         candidates='--stdin'
     elif [[ $cmd == add && $COMP_CWORD -gt 2 ]]; then
         candidates='--owner --repo --workflow --ref --token --input'
-    elif [[ $cmd =~ ^(show|edit|remove|status|octoserat|run|check)$ ]]; then
+    elif [[ $cmd =~ ^(show|edit|remove|acknowledge|status|octoserat|run|check)$ ]]; then
         if (( COMP_CWORD == 2 )) || [[ $prev == --dry-run || $prev == --force ]]; then
             dir=tasks
         fi

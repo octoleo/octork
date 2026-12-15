@@ -28,6 +28,7 @@ def parser():
         ("edit", "edit a task in the wizard"),
         ("show", "inspect the task target and input names"),
         ("remove", "delete one local task"),
+        ("acknowledge", "clear an uncertain result after manual verification, without sending"),
         ("status", "show the latest dispatch and query GitHub for its result"),
         ("octoserat", "print manual and scheduler setup commands"),
     ]:
@@ -134,6 +135,8 @@ def _execute(store, args):
         actions.run(store, args.name, dry_run=args.dry_run, force=args.force)
     elif args.command == "show":
         actions.show(store, args.name)
+    elif args.command == "acknowledge":
+        actions.acknowledge(store, args.name)
     elif args.command == "status":
         actions.status(store, args.name)
 

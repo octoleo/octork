@@ -111,10 +111,22 @@ def _key(task):
     return hashlib.sha256(json.dumps(target, sort_keys=True).encode()).hexdigest()
 
 
-def run(store, name, *, dry_run=False, force=False):
+def acknowledge(store, name):
+    """Clear an unknown result after manual inspection, without sending again."""
     task = store.task(name)
-    client = provider(store, task["token"], task["provider"])
-    task = _validate(client, task)
+    key = _key(task)
+    with store.dispatch_lock(key):
+        previous = store.previous_dispatch(key)
+        if previous.get("result") != "unconfirmed":
+            raise OctorkError("No unconfirmed dispatch for this target.")
+        store.record(name, key, {**previous, "result": "acknowledged"})
+        print(f"Acknowledged the previous dispatch for {name}. No dispatch sent.")
+
+
+def run(store, name, *, dry_run=False, force=False):
+    saved = store.task(name)
+    client = provider(store, saved["token"], saved["provider"])
+    task = _validate(client, saved)
     if dry_run:
         print(f"Dry run of {name}  {_target(task)}")
         print("Validated inputs:", ", ".join(sorted(task["inputs"])) or "(workflow defaults)")
@@ -123,14 +135,16 @@ def run(store, name, *, dry_run=False, force=False):
 
     key = _key(task)
     with store.dispatch_lock(key):
+        if saved != store.task(name):
+            raise OctorkError("Task changed during validation. Recheck before running.")
         last = store.previous_dispatch(key)
         now = time.time()
         if last and not force:
             if last["result"] == "unconfirmed":
                 raise UncertainDispatch(
-                    "A previous dispatch is unconfirmed. Check GitHub Actions before using --force."
+                    "Unconfirmed dispatch. Inspect GitHub Actions, then use octork acknowledge NAME to resume."
                 )
-            if last["result"] == "accepted" and now - last["time"] < DUPLICATE_SECONDS:
+            if last["result"] in ("accepted", "acknowledged") and now - last["time"] < DUPLICATE_SECONDS:
                 raise OctorkError("Already dispatched within 120 seconds. Check status before using --force.")
 
         # Record intent before sending. A lost connection, kill or restart must
