@@ -6,7 +6,7 @@ Priority: optional
 Maintainer: OctoLeo <5607939+Llewellynvdm@users.noreply.github.com>
 Depends: python3 (>= 3.12), python3-yaml, ca-certificates
 Recommends: man-db, bash-completion
-Suggests: octoserat
+Suggests: octoserat (>= 3.2.0)
 Homepage: https://github.com/octoleo/octork
 Description: Configure and trigger GitHub Actions workflows
  Save workflow selections, inputs and references to reusable credentials.

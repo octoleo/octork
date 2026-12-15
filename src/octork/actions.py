@@ -7,6 +7,7 @@ import time
 import warnings
 from datetime import datetime, timezone
 
+from . import octoserat
 from .errors import OctorkError, UncertainDispatch
 from .github import GitHub, validate_inputs
 from .store import check_fields, valid_name
@@ -65,27 +66,13 @@ def list_tasks(store):
 def instructions(name):
     valid_name(name)
     print(f"""
-Manual commands
+Manual check
   octork run {name} --dry-run
+
+Manual live dispatch and status
   octork run {name}
-  octork status {name}
-
-Optional OctoSerat setup (as the same user)
-  systemctl --user daemon-reload
-  octoserat configure
-
-Choose Fixed time, set your own start and end in the scheduler's local
-time, and use this read-only test service first:
-  octork-dry@{name}.service
-
-  octoserat --check
-  systemctl --user enable --now octoserat.service
-  journalctl --user -u octork-dry@{name}.service -n 20
-
-For live operation, replace the dry service in the OctoSerat wizard with:
-  octork@{name}.service
-Only enable the scheduler. Changes to an active schedule can start work
-immediately inside an open window. No schedule was changed by Octork.""")
+  octork status {name}""")
+    octoserat.instructions(name)
 
 
 def _validate(client, task):

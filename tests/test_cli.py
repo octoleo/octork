@@ -82,6 +82,68 @@ class CommandTests(unittest.TestCase):
         self.cmd("run sample --dry-run --force", expected=2)
         self.api.dispatch.assert_not_called()
 
+    def test_add_prints_test_setup_and_manual_commands(self):
+        output = self.add("another")
+        self.assertIn("octork run another --dry-run", output)
+        self.assertIn("  octork run another\n", output)
+        self.assertIn("Example trigger", output)
+        self.assertIn("octoserat add --unit octork-dry@another.service "
+                      "--schedule daily --trigger 03:00 --dry-run", output)
+        self.assertNotIn("octoserat add --unit octork@another", output)
+        self.api.dispatch.assert_not_called()
+
+    def test_octoserat_output_is_local_and_print_only(self):
+        self.client.reset_mock()
+        before = {p: p.read_bytes() for p in self.home.rglob("*") if p.is_file()}
+        with (patch("subprocess.Popen", side_effect=AssertionError("started a process")),
+              patch("os.system", side_effect=AssertionError("started a shell")),
+              patch.object(Store, "token", side_effect=AssertionError("read a token"))):
+            for mode, prefix in [("", "octork-dry"), (" --live", "octork")]:
+                output = self.cmd("octoserat sample --trigger 04:07" + mode)
+                add = f"octoserat add --unit {prefix}@sample.service --schedule daily --trigger 04:07"
+                lines = [s.strip() for s in output.splitlines() if s.strip().startswith("octoserat add")]
+                self.assertEqual(lines, [add + " --dry-run", add])
+                self.assertNotIn("quiet=message", output)
+                self.assertNotIn("octork run ", output)
+                if mode:
+                    self.assertIn("octoserat remove --unit octork-dry@sample.service", output)
+                else:
+                    self.assertIn("octork octoserat sample --schedule daily --trigger 04:07 --live", output)
+                    self.assertNotIn("octoserat remove", output)
+        self.client.assert_not_called()
+        self.api.dispatch.assert_not_called()
+        self.assertEqual(before, {p: p.read_bytes() for p in self.home.rglob("*") if p.is_file()})
+
+    def test_octoserat_recurrence_seconds_and_midnight(self):
+        for args, expected in [
+            ("--trigger 03:00:15", "--schedule daily --trigger 03:00:15"),
+            ("--schedule weekly --day Friday --trigger 06:30", "--schedule weekly --day Friday --trigger 06:30"),
+            ("--schedule monthly --day 7 --trigger 18:15", "--schedule monthly --day 7 --trigger 18:15"),
+            ("--start 23:59", "--schedule daily --start 23:59 --end 00:00"),
+            ("--start 23:59:40", "--schedule daily --start 23:59:40 --end 00:00:40"),
+            ("--schedule weekly --day Friday --start 20:00 --end 08:00",
+             "--schedule weekly --day Friday --start 20:00 --end 08:00"),
+            ("--schedule weekly --day 7 --start 00:00:00 --end 00:01:30",
+             "--schedule weekly --day 7 --start 00:00:00 --end 00:01:30"),
+            ("--schedule monthly --day 31", "--schedule monthly --day 31 --trigger 03:00"),
+        ]:
+            with self.subTest(args=args):
+                output = self.cmd("octoserat sample " + args)
+                self.assertIn("octoserat add --unit octork-dry@sample.service " + expected + " --dry-run", output)
+
+    def test_octoserat_rejects_invalid_or_unsafe_arguments(self):
+        for args in ["--trigger 12:00 --start 03:00", "--trigger 03:00 --end 04:00", "--trigger 24:00",
+                     "--trigger 3:00", "--trigger 03:00;id", "--start 24:00", "--start 03:00:60", "--end 03:01", "--start 02:00 --end 02:00:00",
+                     "--start 03:00;whoami", "--day 1", "--schedule monthly", "--schedule weekly",
+                     "--schedule weekly --day 8", "--schedule weekly --day Fri|id", "--schedule monthly --day 32",
+                     "--schedule monthly --day 0", "--schedule monthly --day 3;id"]:
+            with self.subTest(args=args):
+                self.assertNotIn("octoserat add", self.cmd("octoserat sample " + args, expected=1))
+        self.cmd("octoserat unknown", expected=1)
+        self.cmd("octoserat sample --liv", expected=2)
+        self.cmd("octoserat sample --schedule sometimes", expected=2)
+        self.api.dispatch.assert_not_called()
+
     def test_equivalent_task_lock_and_status(self):
         self.cmd("tokens add other --stdin", stdin="another")
         self.add("alias", "other")
