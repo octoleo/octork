@@ -1,0 +1,15 @@
+#!/usr/bin/python3 -I
+"""Use the packaged modules, or the source tree for local development."""
+
+import sys
+from pathlib import Path
+
+prefix = Path(__file__).resolve().parents[1]
+library = prefix / "lib" / "octork"
+if not (library / "octork" / "__init__.py").is_file():
+    library = prefix / "src"
+sys.path.insert(0, str(library))
+
+from octork.cli import main
+
+raise SystemExit(main())
