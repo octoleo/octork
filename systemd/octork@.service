@@ -1,0 +1,10 @@
+[Unit]
+Description=Dispatch Octork task %i
+Documentation=man:octork(1)
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/octork run %i
+UMask=0077
+NoNewPrivileges=yes
+Restart=no
