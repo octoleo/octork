@@ -1,0 +1,34 @@
+# Bash completion for Octork. Only read local names, never credentials.
+_octork_complete() {
+    local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[COMP_CWORD-1]}
+    local cmd=${COMP_WORDS[1]} candidates= path dir
+    local root=${XDG_CONFIG_HOME:-$HOME/.config}/octork
+    COMPREPLY=()
+    if (( COMP_CWORD == 1 )); then
+        candidates='add edit list show remove status octoserat check run tokens --help --version'
+    elif [[ $cmd == tokens && $COMP_CWORD == 2 ]]; then
+        candidates='list add test replace remove'
+    elif [[ $prev == --token || ( $cmd == tokens && $COMP_CWORD == 3 && ${COMP_WORDS[2]} != add ) ]]; then
+        dir=tokens
+    elif [[ $cmd == tokens && $COMP_CWORD == 4 && ${COMP_WORDS[2]} =~ ^(add|replace)$ ]]; then
+        candidates='--stdin'
+    elif [[ $cmd == add && $COMP_CWORD -gt 2 ]]; then
+        candidates='--owner --repo --workflow --ref --token --input'
+    elif [[ $cmd =~ ^(show|edit|remove|status|octoserat|run|check)$ ]]; then
+        if (( COMP_CWORD == 2 )) || [[ $prev == --dry-run || $prev == --force ]]; then
+            dir=tasks
+        fi
+        if [[ $cmd == check ]]; then candidates='--all'; fi
+        if [[ $cmd == run ]]; then candidates='--dry-run --force'; fi
+    fi
+    if [[ -n ${dir:-} ]]; then
+        for path in "$root/$dir/"*; do
+            [[ -f $path ]] || continue
+            path=${path##*/}
+            [[ $dir == tokens ]] || path=${path%.json}
+            [[ $path =~ ^[[:alnum:]][[:alnum:]_-]*$ ]] && candidates+=" $path"
+        done
+    fi
+    mapfile -t COMPREPLY < <(compgen -W "$candidates" -- "$cur")
+}
+complete -F _octork_complete octork

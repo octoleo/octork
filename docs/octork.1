@@ -1,0 +1,143 @@
+.TH OCTORK 1 "December 2026" "OctoLeo" "User Commands"
+.SH NAME
+octork \- configure, validate and trigger named GitHub Actions workflows
+.SH SYNOPSIS
+.B octork
+.br
+.B octork add
+.RI [ NAME ]
+.br
+.B octork add
+.I NAME
+.BI \-\-owner " OWNER"
+.BI \-\-repo " REPO"
+.BI \-\-workflow " FILE"
+.BI \-\-token " ALIAS"
+.RB [ \-\-ref " REF" ]
+.RB [ \-\-input " KEY=VALUE" ]...
+.br
+.B octork run
+.I NAME
+.RB [ \-\-dry\-run " | " \-\-force ]
+.br
+.B octork check
+.IR NAME " | " \-\-all
+.br
+.B octork tokens
+.RI [ COMMAND ]
+.SH DESCRIPTION
+Run without arguments for the wizard. Octork stores named tasks for the
+current user and exits after each invocation. Use an external scheduler
+for recurring work. Each task binds a GitHub repository, workflow filename,
+branch or tag, optional inputs and a token alias.
+.PP
+Names use 1 to 64 ASCII letters, digits, underscores and dashes.
+Start with a letter or digit. In the wizard use :q to cancel a prompt.
+.SH COMMANDS
+.TP
+.B add
+Open the wizard or provide all options shown above. The default ref is the
+repository default branch. A workflow must be active and support
+workflow_dispatch on that branch and on the selected ref. Use only
+the filename, including .yml or .yaml. Supply one
+.B \-\-input
+per override. Use true or false for booleans. Missing optional values use
+workflow defaults. Never supply secrets as inputs.
+.TP
+.BI "edit " NAME
+Edit a task interactively. Enter :clear to drop an override or :empty to set
+an empty string. Changing the target resets its input overrides.
+.TP
+.B list
+List all saved tasks.
+.TP
+.BI "show " NAME
+Show target, credential alias and input names. Values are hidden.
+.TP
+.BI "remove " NAME
+Delete local task configuration and its last run receipt. External schedules
+remain unchanged. Disable them first.
+.TP
+.BI "check " NAME
+Validate one task using GitHub read requests. Use
+.B check \-\-all
+to validate every task, continuing after errors.
+.TP
+.BI "run " NAME
+Revalidate the task and submit one dispatch. Prints the run URL when
+available. A successful submission does not prove that the job completed.
+.B \-\-dry\-run
+only performs read requests and cannot establish write permission.
+.B \-\-force
+overrides the repeat and uncertain-result guards for a new live dispatch.
+It cannot override an active dispatch lock.
+.TP
+.BI "status " NAME
+Show the last real submission and, when a run ID is available, query GitHub
+for the current workflow state and conclusion.
+.TP
+.BI "octoserat " NAME
+Print commands for the dry and live systemd user services.
+.TP
+.B tokens
+Open the credential menu. Use
+.B tokens list
+to list aliases and referencing tasks.
+.B tokens add ALIAS
+and
+.B tokens replace ALIAS
+read a hidden token at a terminal or take a single value via
+.B \-\-stdin
+from a file or pipe. Use
+.B tokens test ALIAS
+to look up a personal token's GitHub login.
+.B tokens remove ALIAS
+refuses to remove a referenced token.
+.TP
+.B \-\-help
+Show usage. Each command supports its own help.
+.TP
+.B \-\-version
+Show the installed application version.
+.SH AUTHENTICATION
+Use a fine-grained token limited to the required repositories with Contents
+read for discovery and Actions write for dispatch. For dry runs only, Actions
+read suffices. Keep each owner or organization's credentials separate.
+Stored tokens are private plaintext files. Run as the account that owns the
+tasks. Do not use sudo to configure or run tasks.
+.SH SCHEDULING
+Use octoserat configure to add octork-dry@NAME.service as a fixed window.
+Run octoserat \-\-check to verify the schedule. For live dispatch change the
+unit to octork@NAME.service. Keep both instances disabled and enable only
+octoserat.service. All windows use the scheduler's local time. A scheduler
+restart during a window can start the service again.
+.PP
+Equivalent submissions share a lock and a 120-second repeat guard for the
+same user. If a submission is interrupted, inspect the repository Actions
+history before overriding the guard. Keep the remote workflow safe to repeat.
+.SH EXAMPLES
+.nf
+octork tokens add work
+octork add preview \-\-owner octoleo \-\-repo octork \\
+    \-\-workflow tests.yml \-\-token work
+octork run preview \-\-dry\-run
+octork octoserat preview
+.fi
+.SH FILES
+.TP
+.I ~/.config/octork/tasks/
+Task definitions in JSON.
+.TP
+.I ~/.config/octork/tokens/
+Token files, mode 0600. Keep private backups secure.
+.TP
+.I ~/.local/state/octork/
+Locks and dispatch receipts. XDG_CONFIG_HOME and XDG_STATE_HOME
+override the respective base directories when absolute.
+.SH EXIT STATUS
+0 for successful commands, 1 for operational errors, 2 for invalid command
+syntax, 3 for unconfirmed dispatch, and 130 for an interrupted prompt.
+.SH SEE ALSO
+.BR octoserat (1),
+.BR systemctl (1),
+.BR journalctl (1)

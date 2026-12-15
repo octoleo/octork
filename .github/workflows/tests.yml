@@ -1,0 +1,212 @@
+name: Test and release Octork
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Check source and build the shared Debian package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      previous: ${{ steps.version.outputs.previous }}
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: version
+        name: Find the upgrade baseline and check for a new version on main
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          version=$(<VERSION)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          previous=
+          while read -r tag; do
+            [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
+            if dpkg --compare-versions "${tag#v}" lt "$version"; then
+              previous=${tag#v}
+              break
+            fi
+          done < <(git tag --merged HEAD --sort=-version:refname --list 'v*')
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+
+          # A manual test cannot publish. A failed release can be retried on the original push.
+          if [[ $GITHUB_EVENT_NAME != push || $GITHUB_REF != refs/heads/main || $GITHUB_REPOSITORY != octoleo/octork ]]; then
+            exit 0
+          fi
+          if old=$(git show "$BEFORE:VERSION" 2>/dev/null); then
+            if [[ $old == "$version" ]]; then exit 0; fi
+            dpkg --compare-versions "$old" lt "$version"
+          fi
+          tag=refs/tags/v$version
+          if git show-ref --verify --quiet "$tag"; then
+            test "$(git rev-parse "$tag^{commit}")" = "$GITHUB_SHA"
+          fi
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+      - run: make check deb PYTHON=/usr/bin/python3
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: octork-deb
+          path: |
+            dist/*.deb
+            dist/SHA256SUMS
+          if-no-files-found: error
+
+  test:
+    name: Unit, package and OctoSerat tests on Ubuntu ${{ matrix.ubuntu }}
+    needs: build
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-${{ matrix.ubuntu }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        ubuntu: ['24.04', '26.04']
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: octork-deb
+          path: dist
+      - name: Install dependencies from Ubuntu and the signed OctoLeo feed
+        env:
+          VDM_PACKAGES_URL: ${{ vars.VDM_PACKAGES_URL }}
+        run: |
+          source /etc/os-release
+          test "$VERSION_ID" = "${{ matrix.ubuntu }}"
+          sudo env VDM_PACKAGES_URL="$VDM_PACKAGES_URL" bash scripts/configure-vdm-apt.sh
+          sudo apt-get -o Acquire::Retries=3 update --error-on=any
+          sudo apt-get install -y python3-yaml man-db bash-completion octoserat
+          dpkg-query -W octoserat
+      - name: Run tests and verify the candidate with APT
+        env:
+          PREVIOUS: ${{ needs.build.outputs.previous }}
+        run: |
+          make test PYTHON=/usr/bin/python3
+          bash scripts/verify-vdm-install.sh candidate "$PREVIOUS"
+      - name: Run a read-only Octork dry run via OctoSerat and systemd
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: printf '%s\n' "$GH_TOKEN" | sudo bash tests/test-octoserat.sh
+      - name: Check package removal
+        run: |
+          sudo apt-get purge -y octork
+          for path in /usr/bin/octork /usr/lib/octork/octork/cli.py /usr/lib/systemd/user/octork{,-dry}@.service \
+              /usr/share/man/man1/octork.1.gz /usr/share/bash-completion/completions/octork; do
+            test ! -e "$path"
+          done
+
+  publish:
+    name: Publish the verified package to both VDM suites
+    needs: [build, test]
+    if: needs.build.outputs.publish == 'true' && github.server_url == 'https://github.com'
+    concurrency: octork-apt-${{ needs.build.outputs.version }}
+    environment: vdm-packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: octork-deb
+          path: dist
+      - name: Upload and compare anonymous downloads
+        env:
+          VDM_PACKAGES_URL: ${{ vars.VDM_PACKAGES_URL }}
+          VDM_PACKAGES_USER: ${{ vars.VDM_PACKAGES_USER }}
+          VDM_PACKAGES_TOKEN: ${{ secrets.VDM_PACKAGES_TOKEN }}
+        run: bash scripts/publish-vdm-deb.sh
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: 'dist/*.deb'
+          create-storage-record: false
+      - name: Verify provenance of the published build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh attestation verify dist/*.deb --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "${GITHUB_WORKFLOW_REF%@*}" --source-ref "$GITHUB_REF" \
+            --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+
+  install:
+    name: Verify signed APT installation on Ubuntu ${{ matrix.ubuntu }}
+    needs: [build, publish]
+    runs-on: ubuntu-${{ matrix.ubuntu }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        ubuntu: ['24.04', '26.04']
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: octork-deb
+          path: dist
+      - name: Verify package bytes from APT and install
+        env:
+          PREVIOUS: ${{ needs.build.outputs.previous }}
+          VDM_PACKAGES_URL: ${{ vars.VDM_PACKAGES_URL }}
+        run: |
+          sudo env VDM_PACKAGES_URL="$VDM_PACKAGES_URL" bash scripts/configure-vdm-apt.sh
+          sudo apt-get -o Acquire::Retries=3 update --error-on=any
+          sudo apt-get install -y man-db bash-completion
+          bash scripts/verify-vdm-install.sh published "$PREVIOUS"
+
+  release:
+    name: Release the tested commit on GitHub
+    needs: [build, install]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: octork-deb
+          path: dist
+      - name: Release the same package and checksum as tested
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        working-directory: dist
+        run: |
+          tag=v$VERSION
+          deb=octork_${VERSION}_all.deb
+          sha256sum "$deb" | cmp - SHA256SUMS
+          if gh release view "$tag" >/dev/null 2>&1; then
+            test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
+            gh release download "$tag" --dir existing --pattern "$deb" --pattern SHA256SUMS
+            cmp "$deb" "existing/$deb"
+            cmp SHA256SUMS existing/SHA256SUMS
+          else
+            gh release create "$tag" --target "$GITHUB_SHA" --title "Octork $VERSION" \
+              --notes 'Verified on Ubuntu 24.04 and 26.04. Install with `sudo apt install octork` from the signed OctoLeo APT feed. Run `octork` to configure a task or `man octork` for full usage.' \
+              "$deb" SHA256SUMS
+          fi

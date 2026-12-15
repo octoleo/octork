@@ -1,0 +1,14 @@
+Package: octork
+Version: @VERSION@
+Architecture: all
+Section: utils
+Priority: optional
+Maintainer: OctoLeo <5607939+Llewellynvdm@users.noreply.github.com>
+Depends: python3 (>= 3.12), python3-yaml, ca-certificates
+Recommends: man-db, bash-completion
+Suggests: octoserat
+Homepage: https://github.com/octoleo/octork
+Description: Configure and trigger GitHub Actions workflows
+ Save workflow selections, inputs and references to reusable credentials.
+ Validate tasks without dispatching, or run them from the command line.
+ Optional systemd user service templates integrate with OctoSerat.
