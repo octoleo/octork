@@ -1,4 +1,4 @@
-.TH OCTORK 1 "December 2026" "OctoLeo" "User Commands"
+.TH OCTORK 1 "2026-12-15" "Octork 1.1.0" "User Commands"
 .SH NAME
 octork \- configure, validate and trigger named GitHub Actions workflows
 .SH SYNOPSIS
@@ -23,6 +23,14 @@ octork \- configure, validate and trigger named GitHub Actions workflows
 .B octork check
 .IR NAME " | " \-\-all
 .br
+.B octork octoserat
+.I NAME
+.RB [ \-\-schedule " daily|weekly|monthly" ]
+.RB [ \-\-day " DAY" ]
+.RB [ \-\-trigger " HH:MM[:SS] | " \-\-start " HH:MM[:SS]"
+.RB [ \-\-end " HH:MM[:SS]" ]]
+.RB [ \-\-live ]
+.br
 .B octork tokens
 .RI [ COMMAND ]
 .SH DESCRIPTION
@@ -43,6 +51,8 @@ the filename, including .yml or .yaml. Supply one
 .B \-\-input
 per override. Use true or false for booleans. Missing optional values use
 workflow defaults. Never supply secrets as inputs.
+After saving, both the wizard and the command line print an example
+daily 03:00 trigger for the dry-run service.
 .TP
 .BI "edit " NAME
 Edit a task interactively. Enter :clear to drop an override or :empty to set
@@ -81,7 +91,8 @@ Show the last real submission and, when a run ID is available, query GitHub
 for the current workflow state and conclusion.
 .TP
 .BI "octoserat " NAME
-Print commands for the dry and live systemd user services.
+Print OctoSerat commands for a saved task. This command never changes a
+schedule, starts a service or dispatches a workflow. See SCHEDULING.
 .TP
 .B tokens
 Open the credential menu. Use
@@ -110,11 +121,55 @@ read suffices. Keep each owner or organization's credentials separate.
 Stored tokens are private plaintext files. Run as the account that owns the
 tasks. Do not use sudo to configure or run tasks.
 .SH SCHEDULING
-Use octoserat configure to add octork-dry@NAME.service as a fixed window.
-Run octoserat \-\-check to verify the schedule. For live dispatch change the
-unit to octork@NAME.service. Keep both instances disabled and enable only
-octoserat.service. All windows use the scheduler's local time. A scheduler
-restart during a window can start the service again.
+With no options,
+.B octork octoserat NAME
+prints a daily 03:00 trigger example for OctoSerat 3.2.0 or newer.
+Times use the scheduler's system timezone unless its process sets
+.BR TZ .
+.TP
+.BI "\-\-schedule " daily|weekly|monthly
+The default is daily. Omit
+.B \-\-day
+for daily schedules.
+.TP
+.BI "\-\-day " DAY
+Required for weekly and monthly schedules. For weekly, use a weekday name,
+common abbreviation or number from 1 (Monday) to 7 (Sunday). For monthly,
+use 1 to 31. Months without that date are skipped.
+.TP
+.BI "\-\-trigger " HH:MM[:SS]
+Request a trigger at the given time. OctoSerat 3.2.0 or newer
+attempts each occurrence at most once and skips starts at least 60 seconds
+late. It releases the slot when Octork exits, without waiting for the
+remote workflow to finish. Cannot be combined with
+.B \-\-start
+or
+.BR \-\-end .
+.TP
+.BI "\-\-start " HH:MM[:SS]
+Request a fixed window for OctoSerat 3.1.0 or newer. The window ends one
+minute later by default, including across midnight.
+.TP
+.BI "\-\-end " HH:MM[:SS]
+Set a different end time. An earlier time means the next day. Requires
+.BR \-\-start .
+.TP
+.B \-\-live
+Print commands for octork@NAME.service, which submits a workflow when run.
+The default service, octork-dry@NAME.service, makes only read requests.
+Before saving an overlapping live schedule, remove the dry entry with
+.BR "octoserat remove \-\-unit octork-dry@NAME.service" .
+.PP
+The printed
+.B octoserat add
+command with
+.B \-\-dry\-run
+previews a configuration change without saving it or contacting systemd.
+Running the version without that flag saves the schedule and can restart
+an active scheduler. Due work can begin immediately.
+Verify with
+.BR "octoserat \-\-check" .
+Enable only octoserat.service. Leave the individual instances disabled.
 .PP
 Equivalent submissions share a lock and a 120-second repeat guard for the
 same user. If a submission is interrupted, inspect the repository Actions
@@ -126,6 +181,8 @@ octork add preview \-\-owner octoleo \-\-repo octork \\
     \-\-workflow tests.yml \-\-token work
 octork run preview \-\-dry\-run
 octork octoserat preview
+octork octoserat preview \-\-schedule weekly \-\-day Fri \-\-trigger 03:00
+octork octoserat preview \-\-start 03:00 \-\-end 03:02 \-\-live
 .fi
 .SH FILES
 .TP

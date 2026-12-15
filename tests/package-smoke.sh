@@ -17,6 +17,14 @@ grep -qi octork "$tmp/manual"
 bash --noprofile --norc -ec '
     source /usr/share/bash-completion/completions/octork
     complete -p octork >/dev/null
+    COMP_WORDS=(octork octoserat sample --tri)
+    COMP_CWORD=3
+    _octork_complete
+    [[ ${COMPREPLY[*]} == --trigger ]]
+    COMP_WORDS=(octork octoserat sample --trigger 03:00 --)
+    COMP_CWORD=5
+    _octork_complete
+    [[ ${COMPREPLY[*]} == *--live* && ${COMPREPLY[*]} != *--end* ]]
 '
 test -f /usr/lib/systemd/user/octork@.service
 test -f /usr/lib/systemd/user/octork-dry@.service

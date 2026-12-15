@@ -35,8 +35,9 @@ octork
    or enter a branch or tag.
 4. Select a workflow from the GitHub list. Octork checks that the workflow
    is active and declares `workflow_dispatch` on the default and selected refs.
-5. Supply the requested inputs and confirm the task. The wizard prints
-   commands for checking, running and scheduling that task.
+5. Supply the requested inputs and confirm the task. Both the wizard and
+   `octork add` print manual commands and an example daily 03:00 trigger
+   for the Octork dry-run service.
 
 Use `:q` to cancel. When editing inputs, Return keeps a saved override,
 `:clear` restores the workflow default and `:empty` enters an empty string.
@@ -75,7 +76,7 @@ to follow future workflow defaults.
 | Preview a run | `octork run serat-tests --dry-run` |
 | **Submit a real workflow run** | `octork run serat-tests` |
 | Check the most recent dispatch and job result | `octork status serat-tests` |
-| Show scheduler instructions | `octork octoserat serat-tests` |
+| Print OctoSerat commands for a saved task | `octork octoserat serat-tests --trigger 03:00` |
 | Manage credentials | `octork tokens` |
 | List token aliases and their tasks | `octork tokens list` |
 | Check a personal token's login | `octork tokens test work` |
@@ -111,45 +112,77 @@ secrets, never in workflow inputs, task names or command arguments.
 
 ## Schedule a dry run with OctoSerat
 
+In Octork 1.1.0, `octork octoserat` **only prints instructions** for a saved
+task. It never changes a schedule, starts a service or dispatches a workflow,
+even with `--live`. Triggers require OctoSerat 3.2.0 or newer.
+
+```bash
+octork octoserat serat-tests
+octork octoserat serat-tests --schedule weekly --day Friday --trigger 03:00
+octork octoserat serat-tests --schedule monthly --day 5 --start 03:00 --end 03:02
+```
+
+The first command prints an example daily `--trigger 03:00`. Choose your
+time in 24-hour `HH:MM` or `HH:MM:SS` format. OctoSerat uses the system
+timezone unless its process has a
+[`TZ` override](https://github.com/octoleo/octoserat#fixed-time-services).
+
+- **Trigger** — OctoSerat attempts each occurrence at most once and skips
+  starts that are at least 60 seconds late. It releases the slot when the
+  local Octork command exits, without waiting for GitHub Actions to finish.
+- **Window** — Use `--start` in place of `--trigger` to reserve a fixed
+  window. It ends one minute later by default, including across midnight.
+  An explicit `--end` requires `--start`. Windows work with OctoSerat 3.1.0
+  or newer.
+
+| `--schedule` | `--day` |
+| --- | --- |
+| `daily` (default) | Omit it |
+| `weekly` | Required. Use a weekday name, common abbreviation or 1 (Monday) through 7 (Sunday) |
+| `monthly` | Required. Use 1–31. Months without that date are skipped |
+
+### Preview and save
+
+To try the daily example, install OctoSerat and preview the configuration
+as the task owner. OctoSerat's `--dry-run` checks the proposed change
+without saving it or contacting systemd.
+
 ```bash
 sudo apt install octoserat
 systemctl --user daemon-reload
-octork octoserat serat-tests
-octoserat configure
+octoserat add --unit octork-dry@serat-tests.service --schedule daily --trigger 03:00 --dry-run
 ```
 
-Choose a fixed daily window for `octork-dry@serat-tests.service`. Use the
-scheduler's local timezone and avoid overlapping windows. For example, the
-following declaration is equivalent to selecting 03:00–03:01 in the wizard.
+To save, omit `--dry-run`. The `octork-dry@` service still makes only
+read requests to GitHub. **Saving can restart an active scheduler** and
+start due work immediately. Enable only the scheduler.
 
 ```bash
-octoserat_timed_service \
-    --unit "octork-dry@serat-tests.service" \
-    --schedule daily --start 03:00 --end 03:01
-```
-
-Add the declaration to the schedule through the wizard or a trusted config
-file. It is a configuration directive, not a standalone shell command.
-Editing an active schedule can restart the scheduler and start work
-immediately if a window is open. Verify it and enable only OctoSerat.
-
-```bash
+octoserat add --unit octork-dry@serat-tests.service --schedule daily --trigger 03:00
 octoserat --check
 systemctl --user enable --now octoserat.service
 journalctl --user -u octork-dry@serat-tests.service -n 20 --no-pager
 ```
 
-Look for **No dispatch sent**. If the account needs its user services to run
-after logout or at boot, review the account-wide effect of
-`loginctl enable-linger "$USER"`. Avoid simultaneous scheduling elsewhere.
-OctoSerat assigns one slot at a time and each unit can appear once. For two
-daily windows targeting the same workflow, create two task names using
-the same credential.
+After the scheduled run, look for **No dispatch sent** in the journal. If user
+services need to run after logout or at boot, review the account-wide
+effect of `loginctl enable-linger "$USER"`. Each unit can appear once. For
+two daily runs targeting the same workflow, use two task names with the
+same credential.
 
-When ready for real runs, edit the scheduled instance to
-`octork@serat-tests.service` and verify again. Keep the individual instances
-disabled. Octork submits once and exits. Ending the local window cannot
-cancel a remote job. OctoSerat does not replay expired fixed windows.
+### Print live instructions
+
+Add `--live` to print commands for `octork@serat-tests.service`.
+
+```bash
+octork octoserat serat-tests --trigger 03:00 --live
+```
+
+Before saving an overlapping live schedule, remove the test entry with
+`octoserat remove --unit octork-dry@serat-tests.service`. Check for other
+schedules, including GitHub cron, to avoid duplicate dispatches. Keep the
+individual instances disabled. Octork submits once and exits. Ending the
+local window cannot cancel a remote job. OctoSerat skips expired windows.
 
 ## Dispatch results and recovery
 
@@ -174,8 +207,9 @@ sudo apt update
 sudo apt install --only-upgrade octork
 ```
 
-Before `sudo apt remove octork`, remove its service entries in
-`octoserat configure`. APT leaves personal files in the home directory.
+Before `sudo apt remove octork`, remove its service entries with
+`octoserat remove --unit UNIT` or `octoserat configure`.
+APT leaves personal files in the home directory.
 Remove unwanted tasks and credentials with Octork before uninstalling.
 
 For source development install Python 3.12 or newer, PyYAML, Make and the

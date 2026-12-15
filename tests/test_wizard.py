@@ -48,7 +48,9 @@ class WizardTests(unittest.TestCase):
         self.assertNotIn(secret, printed)
         self.assertIn("disabled", printed)
         self.assertIn("octork run demo", printed)
-        self.assertIn("octoserat configure", printed)
+        self.assertIn("octoserat add --unit octork-dry@demo.service", printed)
+        self.assertNotIn("octoserat add --unit octork@demo.service", printed)
+        self.assertIn("octork octoserat demo --schedule daily --trigger 03:00 --live", printed)
         self.api.dispatch.assert_not_called()
 
     def test_reuse_token_choose_workflow_and_inputs(self):

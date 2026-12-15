@@ -4,7 +4,7 @@ import argparse
 import os
 import sys
 
-from . import __version__, actions, wizard
+from . import __version__, actions, octoserat, wizard
 from .errors import OctorkError, UncertainDispatch
 from .store import Store, valid_name
 
@@ -30,10 +30,23 @@ def parser():
         ("remove", "delete one local task"),
         ("acknowledge", "clear an uncertain result after manual verification, without sending"),
         ("status", "show the latest dispatch and query GitHub for its result"),
-        ("octoserat", "print manual and scheduler setup commands"),
     ]:
         child = commands.add_parser(command, help=help_text)
         child.add_argument("name")
+    setup = commands.add_parser(
+        "octoserat", help="print OctoSerat setup commands", allow_abbrev=False,
+        description="Print commands only. Times use the scheduler's local clock. "
+                    "Without a time the example uses --trigger 03:00.",
+    )
+    setup.add_argument("name", help="saved task name")
+    setup.add_argument("--schedule", choices=("daily", "weekly", "monthly"), default="daily",
+                       help="recurrence for the printed commands (default daily)")
+    setup.add_argument("--day", help="weekday for weekly schedules or 1–31 for monthly schedules")
+    setup.add_argument("--trigger", metavar="TIME", help="start once at HH:MM or HH:MM:SS and let Octork finish")
+    setup.add_argument("--start", metavar="TIME", help="window start in HH:MM or HH:MM:SS")
+    setup.add_argument("--end", metavar="TIME", help="window end (default one minute after start)")
+    setup.add_argument("--live", action="store_true",
+                       help="print setup for the live service (default is the test service)")
     check = commands.add_parser("check", help="validate saved tasks without dispatching")
     check.add_argument("name", nargs="?")
     check.add_argument("--all", action="store_true", help="check every task")
@@ -115,7 +128,8 @@ def _execute(store, args):
         actions.list_tasks(store)
     elif args.command == "octoserat":
         store.task(args.name)
-        actions.instructions(args.name)
+        octoserat.instructions(args.name, schedule=args.schedule, day=args.day,
+                               trigger=args.trigger, start=args.start, end=args.end, live=args.live)
     elif args.command == "check":
         if args.all == bool(args.name):
             raise OctorkError("Specify a task name or --all.")

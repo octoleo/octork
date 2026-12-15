@@ -14,6 +14,25 @@ _octork_complete() {
         candidates='--stdin'
     elif [[ $cmd == add && $COMP_CWORD -gt 2 ]]; then
         candidates='--owner --repo --workflow --ref --token --input'
+    elif [[ $cmd == octoserat && $COMP_CWORD -gt 2 ]]; then
+        case $prev in
+            --schedule) candidates='daily weekly monthly' ;;
+            --day)
+                if [[ " ${COMP_WORDS[*]} " == *' --schedule monthly '* ]]; then
+                    printf -v candidates '%s ' {1..31}
+                else
+                    candidates='Monday Tuesday Wednesday Thursday Friday Saturday Sunday'
+                fi ;;
+            --trigger|--start|--end) ;;
+            *)
+                candidates='--schedule --day --live'
+                case " ${COMP_WORDS[*]} " in
+                    *' --trigger '*) ;;
+                    *' --start '*|*' --end '*) candidates+=' --start --end' ;;
+                    *) candidates+=' --trigger --start --end' ;;
+                esac ;;
+
+        esac
     elif [[ $cmd =~ ^(show|edit|remove|acknowledge|status|octoserat|run|check)$ ]]; then
         if (( COMP_CWORD == 2 )) || [[ $prev == --dry-run || $prev == --force ]]; then
             dir=tasks

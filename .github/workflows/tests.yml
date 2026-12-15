@@ -93,7 +93,7 @@ jobs:
           test "$VERSION_ID" = "${{ matrix.ubuntu }}"
           sudo env VDM_PACKAGES_URL="$VDM_PACKAGES_URL" bash scripts/configure-vdm-apt.sh
           sudo apt-get -o Acquire::Retries=3 update --error-on=any
-          sudo apt-get install -y python3-yaml man-db bash-completion octoserat
+          sudo apt-get install -y python3-yaml man-db bash-completion jq octoserat
           dpkg-query -W octoserat
       - name: Run tests and verify the candidate with APT
         env:
