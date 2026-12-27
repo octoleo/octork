@@ -13,6 +13,14 @@ once per machine. Use your installed suite and verify the signing key against
 the [reviewed fingerprint](.github/vdm-apt-fingerprint). Existing OctoLeo
 users can reuse their feed.
 
+Even for a package marked `all`, use the native architecture shown by
+`dpkg --print-architecture`. On amd64, check the OctoLeo entry in
+`/etc/apt/sources.list.d/` to avoid requests for the `i386` index.
+Keep the existing suite and keyring and use only one source.
+
+- In the website’s `.sources` block, add `Architectures: amd64` above `Signed-By:` if missing.
+- In `gitea.list`, put `arch=amd64` before `signed-by=` inside the brackets on the OctoLeo line.
+
 ```bash
 sudo apt update
 sudo apt install octork
